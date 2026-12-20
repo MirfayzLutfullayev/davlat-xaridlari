@@ -46,3 +46,6 @@ desktop.ini
 # ─── Loyiha bilan bog'liq ───
 # Loyiha root'da package-lock.json keraksiz (faqat frontend/ ichida)
 /package-lock.json
+
+# Word vaqtinchalik fayllari
+~$*

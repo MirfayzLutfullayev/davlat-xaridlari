@@ -136,6 +136,11 @@ class AIAlert(models.Model):
     confidence  = models.PositiveSmallIntegerField('AI ishonchlilik %', default=70)
     detected_at = models.DateField('Aniqlangan sana')
     is_resolved = models.BooleanField('Yopilgan', default=False)
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                      on_delete=models.SET_NULL, related_name='resolved_alerts',
+                                      verbose_name='Ko\'rib chiqqan')
+    resolved_at = models.DateTimeField('Ko\'rib chiqilgan vaqt', null=True, blank=True)
+    resolution_note = models.TextField('Nazoratchi xulosasi', blank=True)
     created_at  = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -52,17 +52,36 @@ export const IncomingRequestsPage = ({ user }) => {
     { id: "all",      l: "Hammasi",          c: C.primary },
   ];
 
+  function errMsg(e) {
+    const data = e?.response?.data;
+    if (typeof data === "string") return data;
+    if (data?.detail) return data.detail;
+    if (data && typeof data === "object") {
+      const first = Object.entries(data)[0];
+      if (first) return `${first[0]}: ${Array.isArray(first[1]) ? first[1].join(", ") : first[1]}`;
+    }
+    return e?.message || String(e);
+  }
+
   async function accept(respId, payload) {
     setActing(respId);
-    try { await procurementAPI.acceptResponse(respId, payload); await load(); }
-    catch (e) { alert("Xato: " + (e?.message || e)); }
-    finally { setActing(null); }
+    try {
+      await procurementAPI.acceptResponse(respId, payload);
+      await load();
+    } catch (e) {
+      alert("Qabul qilishda xato: " + errMsg(e));
+      throw e;
+    } finally { setActing(null); }
   }
   async function decline(respId, message) {
     setActing(respId);
-    try { await procurementAPI.declineResponse(respId, message); await load(); }
-    catch (e) { alert("Xato: " + (e?.message || e)); }
-    finally { setActing(null); }
+    try {
+      await procurementAPI.declineResponse(respId, message);
+      await load();
+    } catch (e) {
+      alert("Rad etishda xato: " + errMsg(e));
+      throw e;
+    } finally { setActing(null); }
   }
 
   return (
@@ -138,10 +157,50 @@ function RequestCard({ resp, onAccept, onDecline, acting }) {
   const [showDecline, setShowDecline] = useState(false);
   const [acceptForm,  setAcceptForm]  = useState({ message: "", proposed_price: "", proposed_days: "" });
   const [declineMsg,  setDeclineMsg]  = useState("");
+  const [formError,   setFormError]   = useState("");
 
   const isPending  = resp.status === "pending";
   const isAccepted = resp.status === "accepted";
   const isDeclined = resp.status === "declined";
+
+  async function handleAccept() {
+    setFormError("");
+    const price = acceptForm.proposed_price ? Number(acceptForm.proposed_price) : null;
+    const days  = acceptForm.proposed_days  ? parseInt(acceptForm.proposed_days, 10) : null;
+
+    if (price !== null && (isNaN(price) || price <= 0)) {
+      setFormError("Taklif narxini to'g'ri kiriting (so'mda, masalan: 5000000)");
+      return;
+    }
+    if (days !== null && (isNaN(days) || days < 1 || days > 365)) {
+      setFormError("Yetkazish kunlari 1 dan 365 gacha bo'lishi kerak");
+      return;
+    }
+
+    const payload = {
+      message: acceptForm.message.trim() || "So'rovni qabul qilaman",
+      proposed_price: price,
+      proposed_days: days,
+    };
+    try {
+      await onAccept(payload);
+      setShowAccept(false);
+      setAcceptForm({ message: "", proposed_price: "", proposed_days: "" });
+    } catch { /* parent shows alert */ }
+  }
+
+  async function handleDecline() {
+    if (!declineMsg.trim()) {
+      setFormError("Rad etish sababini yozing");
+      return;
+    }
+    setFormError("");
+    try {
+      await onDecline(declineMsg.trim());
+      setShowDecline(false);
+      setDeclineMsg("");
+    } catch { /* parent shows alert */ }
+  }
 
   return (
     <Card>
@@ -228,20 +287,44 @@ function RequestCard({ resp, onAccept, onDecline, acting }) {
 
         {showAccept && (
           <div style={{ marginTop: 12, padding: 14, borderRadius: 9, background: "#D1FAE540", border: "1px solid #6EE7B7" }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: C.success, marginBottom: 9, textTransform: "uppercase", letterSpacing: .4 }}>So'rovni qabul qilish</div>
-            <textarea style={{ ...inp, minHeight: 60, marginBottom: 8, resize: "vertical" }}
-              placeholder="Xabar (taklifingiz, batafsil ma'lumot)..."
+            <div style={{ fontSize: 11, fontWeight: 800, color: C.success, marginBottom: 12, textTransform: "uppercase", letterSpacing: .4 }}>So'rovni qabul qilish</div>
+
+            <Lbl>Sizning javobingiz <span style={{ color: C.textLight, fontWeight: 500 }}>(ixtiyoriy)</span></Lbl>
+            <textarea style={{ ...inp, minHeight: 60, marginBottom: 12, resize: "vertical" }}
+              placeholder="Masalan: Buyurtma 30 kun ichida yetkazib beriladi. Sertifikatlar tayyor."
               value={acceptForm.message} onChange={e => setAcceptForm(f => ({ ...f, message: e.target.value }))} />
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
-              <input style={inp} type="number" placeholder="Taklif narxi (so'm)"
-                value={acceptForm.proposed_price} onChange={e => setAcceptForm(f => ({ ...f, proposed_price: e.target.value }))} />
-              <input style={inp} type="number" placeholder="Yetkazish kunlari"
-                value={acceptForm.proposed_days} onChange={e => setAcceptForm(f => ({ ...f, proposed_days: e.target.value }))} />
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
+              <div>
+                <Lbl>Taklif narxi (so'm) *</Lbl>
+                <input style={inp} type="number" min="0" step="1000" placeholder="5000000"
+                  value={acceptForm.proposed_price}
+                  onChange={e => setAcceptForm(f => ({ ...f, proposed_price: e.target.value }))} />
+              </div>
+              <div>
+                <Lbl>Yetkazish (kunlarda) *</Lbl>
+                <input style={inp} type="number" min="1" max="365" step="1" placeholder="30"
+                  value={acceptForm.proposed_days}
+                  onChange={e => setAcceptForm(f => ({ ...f, proposed_days: e.target.value }))} />
+              </div>
             </div>
+
+            {formError && (
+              <div style={{ padding: "8px 11px", marginBottom: 10, borderRadius: 7, background: "#FEE2E2",
+                border: "1px solid #FCA5A5", color: C.danger, fontSize: 12, fontWeight: 600 }}>
+                <AlertTriangle size={13} style={{ display: "inline", verticalAlign: -2, marginRight: 5 }} />
+                {formError}
+              </div>
+            )}
+
             <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={() => setShowAccept(false)} style={{ ...btnGhost, flex: 1 }}>Bekor qilish</button>
-              <button onClick={() => onAccept(acceptForm)} disabled={acting} style={{ ...btnSuccess, flex: 1 }}>
-                {acting ? "Yuborilyapti..." : "✓ Qabul qilish"}
+              <button onClick={() => { setShowAccept(false); setFormError(""); }} disabled={acting}
+                style={{ ...btnGhost, flex: 1 }}>
+                Bekor qilish
+              </button>
+              <button onClick={handleAccept} disabled={acting} style={{ ...btnSuccess, flex: 2 }}>
+                <CheckCircle2 size={14} />
+                {acting ? "Yuborilyapti..." : "Qabul qilish"}
               </button>
             </div>
           </div>
@@ -249,20 +332,45 @@ function RequestCard({ resp, onAccept, onDecline, acting }) {
 
         {showDecline && (
           <div style={{ marginTop: 12, padding: 14, borderRadius: 9, background: "#FEE2E240", border: "1px solid #FCA5A5" }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: C.danger, marginBottom: 9, textTransform: "uppercase", letterSpacing: .4 }}>Rad etish sababi</div>
-            <textarea style={{ ...inp, minHeight: 60, marginBottom: 10, resize: "vertical" }}
-              placeholder="Sabab (zaxiralar to'liq band, byudjetga sig'maydi va h.k.)"
+            <div style={{ fontSize: 11, fontWeight: 800, color: C.danger, marginBottom: 12, textTransform: "uppercase", letterSpacing: .4 }}>Rad etish sababi</div>
+
+            <Lbl>Nima uchun rad etyapsiz? *</Lbl>
+            <textarea style={{ ...inp, minHeight: 70, marginBottom: 10, resize: "vertical" }}
+              placeholder="Masalan: Zaxiralar to'liq band, byudjetga sig'maydi, muddat juda qisqa..."
               value={declineMsg} onChange={e => setDeclineMsg(e.target.value)} />
+
+            {formError && (
+              <div style={{ padding: "8px 11px", marginBottom: 10, borderRadius: 7, background: "#FEE2E2",
+                border: "1px solid #FCA5A5", color: C.danger, fontSize: 12, fontWeight: 600 }}>
+                <AlertTriangle size={13} style={{ display: "inline", verticalAlign: -2, marginRight: 5 }} />
+                {formError}
+              </div>
+            )}
+
             <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={() => setShowDecline(false)} style={{ ...btnGhost, flex: 1 }}>Bekor qilish</button>
-              <button onClick={() => onDecline(declineMsg)} disabled={acting} style={{ ...btnDanger, flex: 1 }}>
-                {acting ? "Yuborilyapti..." : "✗ Rad etish"}
+              <button onClick={() => { setShowDecline(false); setFormError(""); }} disabled={acting}
+                style={{ ...btnGhost, flex: 1 }}>
+                Bekor qilish
+              </button>
+              <button onClick={handleDecline} disabled={acting} style={{ ...btnDanger, flex: 2 }}>
+                <XCircle size={14} />
+                {acting ? "Yuborilyapti..." : "Rad etish"}
               </button>
             </div>
           </div>
         )}
       </div>
     </Card>
+  );
+}
+
+function Lbl({ children }) {
+  return (
+    <label style={{
+      display: "block", fontSize: 10.5, fontWeight: 700,
+      color: C.textMuted, marginBottom: 5,
+      textTransform: "uppercase", letterSpacing: .4,
+    }}>{children}</label>
   );
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Building2, Phone, Mail, MapPin, User, Award, Package,
   CheckCircle2, FileText, TrendingUp, AlertTriangle, Briefcase,
+  Inbox, Calendar,
 } from "lucide-react";
 
 import { C } from "../theme/colors";
@@ -9,7 +10,7 @@ import { Card, CHead } from "../components/Card";
 import { KPI } from "../components/KPI";
 import { Badge, RBar, Stars } from "../components/Badge";
 import { tblWrap, TH, THl, TD, TDl } from "../styles/table";
-import { vendorsAPI, contractsAPI, ROLES } from "../utils/api";
+import { vendorsAPI, contractsAPI, procurementAPI, ROLES } from "../utils/api";
 
 function fmtSum(n) {
   const v = Number(n) || 0;
@@ -31,12 +32,17 @@ export const ProfilePage = ({ user, setRoute }) => {
 /* ───── BUYER ───── */
 function BuyerProfile({ user, setRoute }) {
   const [contracts, setContracts] = useState([]);
+  const [requests, setRequests]   = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    contractsAPI.list({ page_size: 100 })
-      .then(d => setContracts(d.results || d))
-      .finally(() => setLoading(false));
+    Promise.all([
+      contractsAPI.list({ page_size: 100 }).then(d => d.results || d).catch(() => []),
+      procurementAPI.myRequests({ page_size: 50 }).then(d => d.results || d).catch(() => []),
+    ]).then(([c, r]) => {
+      setContracts(c);
+      setRequests(r);
+    }).finally(() => setLoading(false));
   }, []);
 
   const org = user?.organization;
@@ -109,56 +115,120 @@ function BuyerProfile({ user, setRoute }) {
           </div>
         </Card>
 
-        {/* Contracts */}
-        <Card>
-          <CHead right={
-            contracts.length > 5 && (
-              <button onClick={() => setRoute("/shartnomalar")} style={linkBtn}>
-                Barchasi →
-              </button>
-            )
-          }>Mening shartnomalarim</CHead>
-          {loading ? (
-            <div style={{ padding: 40, textAlign: "center" }}><div className="spinner" /></div>
-          ) : contracts.length === 0 ? (
-            <div style={{ padding: 40, textAlign: "center", color: C.textMuted, fontSize: 12.5 }}>
-              Hali shartnoma yo'q
-            </div>
-          ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={tblWrap}>
-                <thead>
-                  <tr>
-                    <th style={TH()}>№</th>
-                    <th style={TH()}>Mavzu</th>
-                    <th style={TH()}>Ijrochi</th>
-                    <th style={TH({ textAlign: "right" })}>Summa</th>
-                    <th style={TH()}>Holat</th>
-                    <th style={THl({ minWidth: 130 })}>Ijro</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {contracts.slice(0, 8).map(c => (
-                    <tr key={c.id}
-                        onClick={() => setRoute("/shartnomalar")}
-                        style={{ cursor: "pointer" }}
-                        onMouseEnter={e => (e.currentTarget.style.background = C.hoverBg)}
-                        onMouseLeave={e => (e.currentTarget.style.background = "white")}>
-                      <td style={TD({ fontFamily: "monospace", color: C.primary, fontWeight: 700 })}>{c.no}</td>
-                      <td style={TD({ fontWeight: 600, maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" })}>{c.subject}</td>
-                      <td style={TD({ fontSize: 11.5, color: C.textMuted })}>{c.executor_name}</td>
-                      <td style={TD({ textAlign: "right", fontWeight: 700 })}>{fmtSum(c.sum)}</td>
-                      <td style={TD()}>
-                        <Badge s={c.delayed ? "Kechikmoqda" : c.stage === 6 ? "Yakunlangan" : c.stage <= 2 ? "Yangi" : "Jarayonda"} />
-                      </td>
-                      <td style={TDl({ minWidth: 130 })}><RBar v={c.progress} delayed={c.delayed} /></td>
+        {/* Right column: Contracts + Requests */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <Card>
+            <CHead right={
+              contracts.length > 5 && (
+                <button onClick={() => setRoute("/shartnomalar")} style={linkBtn}>
+                  Barchasi →
+                </button>
+              )
+            }>Mening shartnomalarim</CHead>
+            {loading ? (
+              <div style={{ padding: 40, textAlign: "center" }}><div className="spinner" /></div>
+            ) : contracts.length === 0 ? (
+              <div style={{ padding: 40, textAlign: "center", color: C.textMuted, fontSize: 12.5 }}>
+                Hali shartnoma yo'q
+              </div>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table style={tblWrap}>
+                  <thead>
+                    <tr>
+                      <th style={TH()}>№</th>
+                      <th style={TH()}>Mavzu</th>
+                      <th style={TH()}>Ijrochi</th>
+                      <th style={TH({ textAlign: "right" })}>Summa</th>
+                      <th style={TH()}>Holat</th>
+                      <th style={THl({ minWidth: 130 })}>Ijro</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
+                  </thead>
+                  <tbody>
+                    {contracts.slice(0, 8).map(c => (
+                      <tr key={c.id}
+                          onClick={() => setRoute("/shartnomalar")}
+                          style={{ cursor: "pointer" }}
+                          onMouseEnter={e => (e.currentTarget.style.background = C.hoverBg)}
+                          onMouseLeave={e => (e.currentTarget.style.background = "white")}>
+                        <td style={TD({ fontFamily: "monospace", color: C.primary, fontWeight: 700 })}>{c.no}</td>
+                        <td style={TD({ fontWeight: 600, maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" })}>{c.subject}</td>
+                        <td style={TD({ fontSize: 11.5, color: C.textMuted })}>{c.executor_name}</td>
+                        <td style={TD({ textAlign: "right", fontWeight: 700 })}>{fmtSum(c.sum)}</td>
+                        <td style={TD()}>
+                          <Badge s={c.delayed ? "Kechikmoqda" : c.stage === 6 ? "Yakunlangan" : c.stage <= 2 ? "Yangi" : "Jarayonda"} />
+                        </td>
+                        <td style={TDl({ minWidth: 130 })}><RBar v={c.progress} delayed={c.delayed} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          {/* Umumiy tovar so'rovlari */}
+          <Card>
+            <CHead right={
+              <button onClick={() => setRoute("/ai")} style={linkBtn}>
+                Yangi so'rov +
+              </button>
+            }>
+              <Inbox size={14} style={{ display: "inline", marginRight: 6, verticalAlign: -2 }} />
+              Umumiy tovarlar bo'yicha so'rovlar
+            </CHead>
+            {loading ? (
+              <div style={{ padding: 40, textAlign: "center" }}><div className="spinner" /></div>
+            ) : requests.length === 0 ? (
+              <div style={{ padding: 40, textAlign: "center", color: C.textMuted, fontSize: 12.5 }}>
+                Hali so'rov yuborilmagan. <br />
+                <button onClick={() => setRoute("/ai")} style={{ ...linkBtn, marginTop: 6 }}>
+                  Birinchi so'rovni yarating →
+                </button>
+              </div>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table style={tblWrap}>
+                  <thead>
+                    <tr>
+                      <th style={TH()}>So'rov №</th>
+                      <th style={TH()}>Tovar/Xizmat</th>
+                      <th style={TH({ textAlign: "right" })}>Miqdor</th>
+                      <th style={TH({ textAlign: "right" })}>Byudjet</th>
+                      <th style={TH()}>Muddat</th>
+                      <th style={TH()}>Shoshilinch</th>
+                      <th style={THl()}>Holat</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {requests.slice(0, 8).map(r => (
+                      <tr key={r.id}
+                          onClick={() => setRoute("/ai")}
+                          style={{ cursor: "pointer" }}
+                          onMouseEnter={e => (e.currentTarget.style.background = C.hoverBg)}
+                          onMouseLeave={e => (e.currentTarget.style.background = "white")}>
+                        <td style={TD({ fontFamily: "monospace", color: C.primary, fontWeight: 700, fontSize: 11.5 })}>{r.no}</td>
+                        <td style={TD({ fontWeight: 600, maxWidth: 220, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" })}>{r.product_name}</td>
+                        <td style={TD({ textAlign: "right", fontSize: 11.5 })}>{r.qty} {r.unit}</td>
+                        <td style={TD({ textAlign: "right", fontWeight: 700, fontSize: 11.5 })}>
+                          {fmtSum(r.budget_min)}–{fmtSum(r.budget_max)}
+                        </td>
+                        <td style={TD({ fontSize: 11.5, color: C.textMuted, whiteSpace: "nowrap" })}>
+                          <Calendar size={11} style={{ display: "inline", marginRight: 4, verticalAlign: -1 }} />
+                          {fmtDate(r.deadline)}
+                        </td>
+                        <td style={TD()}><UrgencyBadge u={r.urgency} /></td>
+                        <td style={TDl()}>
+                          <StatusBadge s={r.status} accepted={r.accepted_count} pending={r.pending_count} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
     </div>
   );
@@ -308,6 +378,44 @@ function Row({ icon: Icon, k, v, mono }) {
         fontFamily: mono ? "monospace" : "inherit",
       }}>{v}</div>
     </div>
+  );
+}
+
+function StatusBadge({ s, accepted = 0, pending = 0 }) {
+  const map = {
+    draft:     { c: C.textMuted, t: "Loyiha" },
+    sent:      { c: C.primary,   t: "Yuborildi" },
+    in_review: { c: C.warning,   t: "Ko'rib chiqilmoqda" },
+    awarded:   { c: C.success,   t: "G'olib aniqlandi" },
+    cancelled: { c: C.danger,    t: "Bekor qilingan" },
+  };
+  const { c, t } = map[s] || map.draft;
+  const sub = s === "sent" || s === "in_review"
+    ? ` · ${accepted}✓ ${pending}…`
+    : "";
+  return (
+    <span style={{
+      fontSize: 10, fontWeight: 700, color: c,
+      background: c + "18", padding: "3px 8px", borderRadius: 6,
+      whiteSpace: "nowrap",
+    }}>{t}{sub}</span>
+  );
+}
+
+function UrgencyBadge({ u }) {
+  const map = {
+    urgent: { c: C.danger,  t: "Shoshilinch" },
+    high:   { c: C.warning, t: "Yuqori" },
+    normal: { c: C.primary, t: "Oddiy" },
+    low:    { c: C.textMuted, t: "Past" },
+  };
+  const { c, t } = map[u] || map.normal;
+  return (
+    <span style={{
+      fontSize: 10, fontWeight: 700, color: c,
+      background: c + "18", padding: "3px 8px", borderRadius: 6,
+      whiteSpace: "nowrap",
+    }}>{t}</span>
   );
 }
 

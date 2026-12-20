@@ -75,10 +75,18 @@ class AIAlertSerializer(serializers.ModelSerializer):
     contract_no = serializers.CharField(source='contract.no', read_only=True, default='')
     type_label  = serializers.CharField(source='get_type_display', read_only=True)
     level_label = serializers.CharField(source='get_level_display', read_only=True)
+    contract_subject = serializers.CharField(source='contract.subject', read_only=True, default='')
+    resolved_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = AIAlert
         fields = ['id', 'type', 'type_label', 'level', 'level_label',
-                  'text', 'contract', 'contract_no', 'confidence',
-                  'detected_at', 'is_resolved', 'created_at']
-        read_only_fields = ['id', 'created_at']
+                  'text', 'contract', 'contract_no', 'contract_subject', 'confidence',
+                  'detected_at', 'is_resolved', 'resolved_by_name', 'resolved_at',
+                  'resolution_note', 'created_at']
+        read_only_fields = ['id', 'created_at', 'is_resolved', 'resolved_by_name',
+                            'resolved_at', 'resolution_note']
+
+    def get_resolved_by_name(self, obj):
+        u = obj.resolved_by
+        return (u.full_name or u.username) if u else ''

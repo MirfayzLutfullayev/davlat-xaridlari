@@ -18,9 +18,11 @@ import { contractsAPI, vendorsAPI, procurementAPI, ROLES } from "../utils/api";
 
 function fmtSum(n) {
   const v = Number(n) || 0;
-  if (v >= 1e12) return (v/1e12).toFixed(2) + " trln so'm";
-  if (v >= 1e9)  return (v/1e9).toFixed(2)  + " mlrd";
-  if (v >= 1e6)  return (v/1e6).toFixed(0)  + " mln";
+  const abs = Math.abs(v);
+  const sign = v < 0 ? "-" : "";
+  if (abs >= 1e12) return sign + (abs/1e12).toFixed(2) + " trln so'm";
+  if (abs >= 1e9)  return sign + (abs/1e9).toFixed(1)  + " mlrd so'm";
+  if (abs >= 1e6)  return sign + (abs/1e6).toFixed(0)  + " mln so'm";
   return v.toLocaleString("uz-UZ") + " so'm";
 }
 function fmtDate(d) {

@@ -11,6 +11,7 @@ import { VendorsPage }         from "./pages/VendorsPage";
 import { ContractsPage }       from "./pages/ContractsPage";
 import { AIPage }              from "./pages/AIPage";
 import { IncomingRequestsPage } from "./pages/IncomingRequestsPage";
+import { AlertsPage }          from "./pages/AlertsPage";
 
 import { isLoggedIn, getUser, logout, refreshMe } from "./utils/auth";
 
@@ -41,6 +42,7 @@ export default function App() {
     if (route === PAGES.contracts.key)  return <ContractsPage {...props} />;
     if (route === PAGES.ai.key)         return <AIPage {...props} />;
     if (route === PAGES.incoming.key)   return <IncomingRequestsPage {...props} />;
+    if (route === PAGES.alerts.key || route === PAGES.monitor.key) return <AlertsPage {...props} />;
     return <DashboardPage {...props} />;
   };
 

@@ -99,7 +99,10 @@ export const procurementAPI = {
   declineResponse:(id, message = '') =>
                   api.post(`/procurement/responses/${id}/decline/`, { message }).then(r => r.data),
 
-  alerts: () => api.get('/procurement/alerts/').then(r => r.data),
+  alerts: (params) => api.get('/procurement/alerts/', { params }).then(r => r.data),
+  resolveAlert: (id, note = '') =>
+                  api.post(`/procurement/alerts/${id}/resolve/`, { note }).then(r => r.data),
+  reopenAlert:  (id) => api.post(`/procurement/alerts/${id}/reopen/`).then(r => r.data),
 };
 
 /* ── AI ────────────────────────────────────────────────── */

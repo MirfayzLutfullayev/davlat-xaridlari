@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.pagination import PageNumberPagination
 
 from vendors.models import VendorProfile
 from ai_services.matching import match_vendors_for_request
@@ -136,9 +137,53 @@ class RequestResponseViewSet(viewsets.ModelViewSet):
         return Response(RequestResponseSerializer(resp).data)
 
 
+class AlertPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = 'page_size'
+    max_page_size = 500
+
+
 class AIAlertViewSet(viewsets.ModelViewSet):
-    queryset = AIAlert.objects.select_related('contract').all()
+    """Sotuvchi ogohlantirishlarni ko'rmaydi; o'zgartirish faqat nazorat organi va admin uchun."""
+    queryset = AIAlert.objects.select_related('contract', 'resolved_by').all()
     serializer_class = AIAlertSerializer
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = AlertPagination
     filterset_fields = ['level', 'type', 'is_resolved']
+    search_fields = ['text', 'contract__no', 'contract__subject']
     ordering = ['-detected_at']
+
+    def _is_inspector(self):
+        u = self.request.user
+        return u.role in (u.Role.INSPECTOR, u.Role.ADMIN)
+
+    def get_queryset(self):
+        u = self.request.user
+        if u.role == u.Role.SELLER:
+            return AIAlert.objects.none()
+        return super().get_queryset()
+
+    def check_permissions(self, request):
+        super().check_permissions(request)
+        if request.method not in permissions.SAFE_METHODS and not self._is_inspector():
+            self.permission_denied(request, message='Faqat nazorat organi ogohlantirishlarni o\'zgartira oladi.')
+
+    @action(detail=True, methods=['post'])
+    def resolve(self, request, pk=None):
+        alert = self.get_object()
+        alert.is_resolved = True
+        alert.resolved_by = request.user
+        alert.resolved_at = timezone.now()
+        alert.resolution_note = (request.data.get('note') or '').strip()
+        alert.save(update_fields=['is_resolved', 'resolved_by', 'resolved_at', 'resolution_note'])
+        return Response(self.get_serializer(alert).data)
+
+    @action(detail=True, methods=['post'])
+    def reopen(self, request, pk=None):
+        alert = self.get_object()
+        alert.is_resolved = False
+        alert.resolved_by = None
+        alert.resolved_at = None
+        alert.resolution_note = ''
+        alert.save(update_fields=['is_resolved', 'resolved_by', 'resolved_at', 'resolution_note'])
+        return Response(self.get_serializer(alert).data)
